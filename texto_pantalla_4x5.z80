@@ -1,0 +1,198 @@
+; ============================================================
+; Texto en la pantalla mapeada en memoria (estilo ZX Spectrum),
+; con una tipografia mas fina y compacta: cada caracter ocupa
+; solo 4 pixeles de ancho x 5 de alto (en vez de 8x8 completos),
+; dejando aire a la derecha y abajo dentro de la misma celda.
+;
+; Mayusculas y digitos con formas propias; las minusculas
+; reutilizan la forma de la mayuscula pero con la fila superior
+; en blanco (altura de x reducida) -- el recurso clasico para
+; distinguir caja alta/baja cuando apenas hay pixeles disponibles.
+;
+; Mismo layout de pantalla que el ZX Spectrum:
+;   - bitmap de pixeles en 0x4000-0x57FF
+;   - atributos de color en 0x5800-0x5AFF (celdas de 8x8)
+;
+; Las rutinas PRINT_CHAR / PRINT_STRING son identicas a las de
+; la version 8x8: solo cambia la tabla de la fuente.
+; ============================================================
+
+FILA1:  EQU 4040H   ; fila de caracteres R=2  (pixeles y=16..23), columna 0
+FILA2:  EQU 4840H   ; fila de caracteres R=10 (pixeles y=80..87), columna 0
+ATTR1:  EQU 5840H   ; atributos de la fila R=2  (0x5800 + 2*32)
+ATTR2:  EQU 5890H   ; atributos de la fila R=10 (0x5800 + 10*32)
+
+        ORG 0
+
+        ; ---- colorea de amarillo brillante las dos filas de texto ----
+        LD HL,ATTR1
+        LD B,32
+        LD A,46H
+CLR1:   LD (HL),A
+        INC HL
+        DJNZ CLR1
+
+        LD HL,ATTR2
+        LD B,32
+        LD A,0C6H       ; blanco brillante sobre papel azul
+CLR2:   LD (HL),A
+        INC HL
+        DJNZ CLR2
+
+        ; ---- linea 1: mayusculas y digitos ----
+        LD HL,TXT1
+        LD DE,FILA1
+        LD BC,FONT_TABLE
+        CALL PRINT_STRING
+
+        ; ---- linea 2: minusculas ----
+        LD HL,TXT2
+        LD DE,FILA2
+        LD BC,FONT_TABLE
+        CALL PRINT_STRING
+
+        HALT
+
+; ------------------------------------------------------------
+; PRINT_CHAR: dibuja un caracter
+;   entrada: A = codigo ASCII (0x20-0x7A), HL = direccion destino
+;            (linea 0 del caracter), BC = direccion de FONT_TABLE
+;   destruye: A, H, IX
+; ------------------------------------------------------------
+PRINT_CHAR:
+        PUSH HL         ; guarda el destino en pantalla
+        SUB 32          ; A = codigo - 32 (indice desde el espacio)
+        LD L,A
+        LD H,0
+        ADD HL,HL       ; x2
+        ADD HL,HL       ; x4
+        ADD HL,HL       ; x8  (cada glifo ocupa 8 bytes)
+        ADD HL,BC       ; + direccion base de la fuente
+        PUSH HL
+        POP IX          ; IX = direccion del glifo
+        POP HL          ; recupera el destino en pantalla
+        LD B,8
+PC_LOOP:LD A,(IX+0)
+        LD (HL),A
+        INC H           ; siguiente linea de pixel dentro del caracter
+        INC IX
+        DJNZ PC_LOOP
+        RET
+
+; ------------------------------------------------------------
+; PRINT_STRING: dibuja una cadena terminada en 0
+;   entrada: HL = texto, DE = columna inicial en pantalla,
+;            BC = direccion de FONT_TABLE
+; ------------------------------------------------------------
+PRINT_STRING:
+        LD A,(HL)
+        OR A
+        RET Z
+        PUSH HL
+        PUSH DE
+        POP HL          ; HL = destino actual (copiado de DE)
+        CALL PRINT_CHAR
+        POP HL          ; recupera el puntero de texto
+        INC HL
+        INC DE          ; siguiente columna
+        JR PRINT_STRING
+
+TXT1:   DEFM "HOLA Z80 2026"
+        DB 0
+TXT2:   DEFM "hola mundo"
+        DB 0
+
+; ---- fuente 4x5 (dibujada a mano): espacio (0x20) hasta 'z' (0x7A) ----
+; los simbolos de puntuacion no incluidos quedan en blanco.
+FONT_TABLE:
+        DB 00H,00H,00H,00H,00H,00H,00H,00H   ; 'espacio' (0x20)
+        DB 40H,40H,40H,00H,40H,00H,00H,00H   ; '!' (0x21)
+        DB 00H,00H,00H,00H,00H,00H,00H,00H   ; '"' (0x22)
+        DB 00H,00H,00H,00H,00H,00H,00H,00H   ; '#' (0x23)
+        DB 00H,00H,00H,00H,00H,00H,00H,00H   ; '$' (0x24)
+        DB 00H,00H,00H,00H,00H,00H,00H,00H   ; '%' (0x25)
+        DB 00H,00H,00H,00H,00H,00H,00H,00H   ; '&' (0x26)
+        DB 00H,00H,00H,00H,00H,00H,00H,00H   ; ''' (0x27)
+        DB 00H,00H,00H,00H,00H,00H,00H,00H   ; '(' (0x28)
+        DB 00H,00H,00H,00H,00H,00H,00H,00H   ; ')' (0x29)
+        DB 00H,00H,00H,00H,00H,00H,00H,00H   ; '*' (0x2A)
+        DB 00H,00H,00H,00H,00H,00H,00H,00H   ; '+' (0x2B)
+        DB 00H,00H,00H,40H,80H,00H,00H,00H   ; ',' (0x2C)
+        DB 00H,00H,0F0H,00H,00H,00H,00H,00H   ; '-' (0x2D)
+        DB 00H,00H,00H,00H,40H,00H,00H,00H   ; '.' (0x2E)
+        DB 00H,00H,00H,00H,00H,00H,00H,00H   ; '/' (0x2F)
+        DB 60H,90H,0A0H,90H,60H,00H,00H,00H   ; '0' (0x30)
+        DB 40H,0C0H,40H,40H,70H,00H,00H,00H   ; '1' (0x31)
+        DB 60H,90H,20H,40H,0F0H,00H,00H,00H   ; '2' (0x32)
+        DB 0E0H,20H,60H,10H,0E0H,00H,00H,00H   ; '3' (0x33)
+        DB 30H,50H,90H,0F0H,10H,00H,00H,00H   ; '4' (0x34)
+        DB 0F0H,80H,0E0H,10H,0E0H,00H,00H,00H   ; '5' (0x35)
+        DB 60H,80H,0E0H,90H,60H,00H,00H,00H   ; '6' (0x36)
+        DB 0F0H,10H,20H,40H,40H,00H,00H,00H   ; '7' (0x37)
+        DB 60H,90H,60H,90H,60H,00H,00H,00H   ; '8' (0x38)
+        DB 60H,90H,70H,10H,60H,00H,00H,00H   ; '9' (0x39)
+        DB 00H,00H,00H,00H,00H,00H,00H,00H   ; ':' (0x3A)
+        DB 00H,00H,00H,00H,00H,00H,00H,00H   ; ';' (0x3B)
+        DB 00H,00H,00H,00H,00H,00H,00H,00H   ; '<' (0x3C)
+        DB 00H,00H,00H,00H,00H,00H,00H,00H   ; '=' (0x3D)
+        DB 00H,00H,00H,00H,00H,00H,00H,00H   ; '>' (0x3E)
+        DB 60H,90H,20H,00H,40H,00H,00H,00H   ; '?' (0x3F)
+        DB 00H,00H,00H,00H,00H,00H,00H,00H   ; '@' (0x40)
+        DB 60H,90H,0F0H,90H,90H,00H,00H,00H   ; 'A' (0x41)
+        DB 0E0H,90H,0E0H,90H,0E0H,00H,00H,00H   ; 'B' (0x42)
+        DB 70H,80H,80H,80H,70H,00H,00H,00H   ; 'C' (0x43)
+        DB 0C0H,0A0H,90H,0A0H,0C0H,00H,00H,00H   ; 'D' (0x44)
+        DB 0F0H,80H,0E0H,80H,0F0H,00H,00H,00H   ; 'E' (0x45)
+        DB 0F0H,80H,0E0H,80H,80H,00H,00H,00H   ; 'F' (0x46)
+        DB 70H,80H,0B0H,90H,70H,00H,00H,00H   ; 'G' (0x47)
+        DB 90H,90H,0F0H,90H,90H,00H,00H,00H   ; 'H' (0x48)
+        DB 0E0H,40H,40H,40H,0E0H,00H,00H,00H   ; 'I' (0x49)
+        DB 30H,10H,10H,90H,60H,00H,00H,00H   ; 'J' (0x4A)
+        DB 0A0H,0C0H,80H,0C0H,0A0H,00H,00H,00H   ; 'K' (0x4B)
+        DB 80H,80H,80H,80H,0F0H,00H,00H,00H   ; 'L' (0x4C)
+        DB 90H,0F0H,90H,90H,90H,00H,00H,00H   ; 'M' (0x4D)
+        DB 90H,0D0H,0B0H,90H,90H,00H,00H,00H   ; 'N' (0x4E)
+        DB 60H,90H,90H,90H,60H,00H,00H,00H   ; 'O' (0x4F)
+        DB 0E0H,90H,0E0H,80H,80H,00H,00H,00H   ; 'P' (0x50)
+        DB 60H,90H,90H,60H,10H,00H,00H,00H   ; 'Q' (0x51)
+        DB 0E0H,90H,0E0H,0C0H,90H,00H,00H,00H   ; 'R' (0x52)
+        DB 70H,80H,60H,10H,0E0H,00H,00H,00H   ; 'S' (0x53)
+        DB 0F0H,40H,40H,40H,40H,00H,00H,00H   ; 'T' (0x54)
+        DB 90H,90H,90H,90H,60H,00H,00H,00H   ; 'U' (0x55)
+        DB 90H,90H,90H,60H,60H,00H,00H,00H   ; 'V' (0x56)
+        DB 90H,90H,0B0H,0D0H,90H,00H,00H,00H   ; 'W' (0x57)
+        DB 90H,60H,60H,60H,90H,00H,00H,00H   ; 'X' (0x58)
+        DB 90H,90H,60H,40H,40H,00H,00H,00H   ; 'Y' (0x59)
+        DB 0F0H,10H,60H,80H,0F0H,00H,00H,00H   ; 'Z' (0x5A)
+        DB 00H,00H,00H,00H,00H,00H,00H,00H   ; '[' (0x5B)
+        DB 00H,00H,00H,00H,00H,00H,00H,00H   ; '\' (0x5C)
+        DB 00H,00H,00H,00H,00H,00H,00H,00H   ; ']' (0x5D)
+        DB 00H,00H,00H,00H,00H,00H,00H,00H   ; '^' (0x5E)
+        DB 00H,00H,00H,00H,00H,00H,00H,00H   ; '_' (0x5F)
+        DB 00H,00H,00H,00H,00H,00H,00H,00H   ; '`' (0x60)
+        DB 00H,90H,0F0H,90H,90H,00H,00H,00H   ; 'a' (0x61)
+        DB 00H,90H,0E0H,90H,0E0H,00H,00H,00H   ; 'b' (0x62)
+        DB 00H,80H,80H,80H,70H,00H,00H,00H   ; 'c' (0x63)
+        DB 00H,0A0H,90H,0A0H,0C0H,00H,00H,00H   ; 'd' (0x64)
+        DB 00H,80H,0E0H,80H,0F0H,00H,00H,00H   ; 'e' (0x65)
+        DB 00H,80H,0E0H,80H,80H,00H,00H,00H   ; 'f' (0x66)
+        DB 00H,80H,0B0H,90H,70H,00H,00H,00H   ; 'g' (0x67)
+        DB 00H,90H,0F0H,90H,90H,00H,00H,00H   ; 'h' (0x68)
+        DB 00H,40H,40H,40H,0E0H,00H,00H,00H   ; 'i' (0x69)
+        DB 00H,10H,10H,90H,60H,00H,00H,00H   ; 'j' (0x6A)
+        DB 00H,0C0H,80H,0C0H,0A0H,00H,00H,00H   ; 'k' (0x6B)
+        DB 00H,80H,80H,80H,0F0H,00H,00H,00H   ; 'l' (0x6C)
+        DB 00H,0F0H,90H,90H,90H,00H,00H,00H   ; 'm' (0x6D)
+        DB 00H,0D0H,0B0H,90H,90H,00H,00H,00H   ; 'n' (0x6E)
+        DB 00H,90H,90H,90H,60H,00H,00H,00H   ; 'o' (0x6F)
+        DB 00H,90H,0E0H,80H,80H,00H,00H,00H   ; 'p' (0x70)
+        DB 00H,90H,90H,60H,10H,00H,00H,00H   ; 'q' (0x71)
+        DB 00H,90H,0E0H,0C0H,90H,00H,00H,00H   ; 'r' (0x72)
+        DB 00H,80H,60H,10H,0E0H,00H,00H,00H   ; 's' (0x73)
+        DB 00H,40H,40H,40H,40H,00H,00H,00H   ; 't' (0x74)
+        DB 00H,90H,90H,90H,60H,00H,00H,00H   ; 'u' (0x75)
+        DB 00H,90H,90H,60H,60H,00H,00H,00H   ; 'v' (0x76)
+        DB 00H,90H,0B0H,0D0H,90H,00H,00H,00H   ; 'w' (0x77)
+        DB 00H,60H,60H,60H,90H,00H,00H,00H   ; 'x' (0x78)
+        DB 00H,90H,60H,40H,40H,00H,00H,00H   ; 'y' (0x79)
+        DB 00H,10H,60H,80H,0F0H,00H,00H,00H   ; 'z' (0x7A)
