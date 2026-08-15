@@ -33,14 +33,6 @@ No build step, no dependencies, no server — it's a single `index.html` file. O
 3. Click **Assemble**, then **Step** or **Run**.
 4. Watch the registers, memory, console, and screen update live.
 
-### Live demo
-
-Once you push this repo to GitHub and enable **GitHub Pages** (Settings → Pages → Deploy from branch → `main` / root), it will be live at:
-
-```
-https://<your-username>.github.io/<repo-name>/
-```
-
 ## Supported instruction set
 
 See the collapsible "Supported instructions and limitations" panel at the bottom of the app for the full, up-to-date list. In short: essentially the entire documented Z80 instruction set, plus the undocumented `IXH`/`IXL`/`IYH`/`IYL` half-registers. Not implemented: I/O block instructions (`INI`/`OUTI`/`INIR`/`OTIR`...), `RRD`/`RLD`, and cycle-accurate timing (block instructions like `LDIR` execute as a single atomic step rather than being interruptible mid-instruction, unlike real hardware).
